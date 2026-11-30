@@ -4,7 +4,7 @@ role: eng
 spine: want / do
 updated: 2026-11-30
 extends: T-060
-todo: T-065 (proposed — not yet filed in TODO.md)
+todo: unfiled — T-065 is already taken; file under the next free id (T-085 as of 2026-11-30)
 ---
 
 # Research Canvas Source Intake — URLs, YouTube, PDFs, chat paste, next traces
