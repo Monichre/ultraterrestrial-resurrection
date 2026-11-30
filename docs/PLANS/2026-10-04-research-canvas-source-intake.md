@@ -2,25 +2,25 @@
 status: proposed
 role: eng
 spine: want / do
-updated: 2026-11-22
+updated: 2026-11-30
 extends: T-060
 todo: T-065 (proposed — not yet filed in TODO.md)
 ---
 
 # Research Canvas Source Intake — URLs, YouTube, PDFs, chat paste, next traces
 
-**Written:** 2026-10-04 00:56 CDT (UTC−05:00). Spec only. Nothing here is built, and runtime is **UNVERIFIED**.
+**Written:** 2026-10-04 00:56 CDT (UTC−05:00). **Revised:** 2026-11-30 against `dev` @ `3a27924f`, after URL and YouTube page drop landed on the existing route (`a76b6739`, 2026-10-08). Spec only. Nothing in this spec beyond that landed work is built, and runtime is **UNVERIFIED**.
 **Extends:** T-060 Drop-to-Canvas ([`docs/PLANS/2026-08-13-canvas-drop-ingest-contract.md`](docs/PLANS/2026-08-13-canvas-drop-ingest-contract.md)). That contract stays binding. Where this spec needs a new field, the contract file gets amended **first**, per its §7 "shared seam" rule.
-**Lane:** B (Platform & Experience). The YouTube corpus path stays with Lane A.
+**Lane:** B (Platform & Experience). Lane A's YouTube ingest ([`apps/disclosure-rag/lib/youtube.py`](apps/disclosure-rag/lib/youtube.py)) is never called from this feature.
 
 ---
 
 ## 1. One-paragraph version
 
-T-060 already does this: drop a text, PDF or image file on the canvas, get a pale artifact sheet, and see edges fan out to the 12 nearest corpus records. This spec adds four things on top:
+T-060 already does this on `dev`: drop a text, PDF or image file, a page URL, or a YouTube link on the canvas, get a pale artifact sheet, and see edges fan out to the 12 nearest corpus records. YouTube matching runs on the video page (title, author, description), not a transcript. A console message that is exactly one URL is placed the same way. This spec adds four things on top:
 
-1. **Website, article and YouTube URLs** as sources.
-2. **The chat console** as a second intake point (paste or drop).
+1. **YouTube transcripts** for session matching (corpus-first, then decision D2), and **canvas paste**.
+2. **The chat console** as a real intake point: paste or drop a file or link, then ask a question about it.
 3. **Honest streamed stages** in place of the elapsed-seconds clock.
 4. **Next traces**: dashed, inferred waypoints on the canvas that propose where to investigate next, each grounded in the source plus the records it matched.
 
@@ -35,16 +35,17 @@ The dropped source also becomes **turn context** for the mindmap agent, so follo
 | Drop route | [`apps/app/src/app/api/processing/drop/route.ts`](apps/app/src/app/api/processing/drop/route.ts) | Live. Multipart, single file, 10 MB, Clerk-gated by the `/api/processing(.*)` matcher in [`apps/app/src/middleware.ts`](apps/app/src/middleware.ts). |
 | Extraction | [`apps/app/src/services/processing/drop/extract.ts`](apps/app/src/services/processing/drop/extract.ts) | utf8, pdfjs legacy text layer, and vision caption via `captionImageWithFallback`. Scanned PDFs fail with 422. |
 | Match mapping | [`apps/app/src/services/processing/drop/matches.ts`](apps/app/src/services/processing/drop/matches.ts) | `searchDatabase({embedding})` fan-out with RRF. Rank order only. |
-| Contract types | [`apps/app/src/services/processing/drop/types.ts`](apps/app/src/services/processing/drop/types.ts) / [`apps/app/src/features/mindmap/drop/drop-contract.ts`](apps/app/src/features/mindmap/drop/drop-contract.ts) | `DropKind = text \| pdf \| image` |
+| Contract types | [`apps/app/src/services/processing/drop/types.ts`](apps/app/src/services/processing/drop/types.ts) / [`apps/app/src/features/mindmap/drop/drop-contract.ts`](apps/app/src/features/mindmap/drop/drop-contract.ts) | `DropKind = text \| pdf \| image \| url \| youtube`; `derivedVia` adds `url-scrape` and `youtube-unfurl`; `sourceUrl` on the artifact; `INVALID_URL` error. |
+| URL / YouTube drop (landed 2026-10-08) | [`apps/app/src/services/processing/drop/extract-url.ts`](apps/app/src/services/processing/drop/extract-url.ts) (`extractDropUrl`), [`apps/app/src/services/processing/drop/parse-url.ts`](apps/app/src/services/processing/drop/parse-url.ts), [`apps/app/src/features/mindmap/drop/parse-dropped-url.ts`](apps/app/src/features/mindmap/drop/parse-dropped-url.ts), [`CanvasUrlDrop.md`](CanvasUrlDrop.md) | Same `/api/processing/drop` route with a `url` field. Firecrawl scrape, then a capped HTML title fetch. YouTube uses oEmbed plus the page scrape. No transcript, no `processResource`, no `INSERT`. The sheet says "Matched via video page, not a transcript". |
 | Drop owner hook | [`apps/app/src/features/mindmap/drop/use-canvas-drop.ts`](apps/app/src/features/mindmap/drop/use-canvas-drop.ts) | Node and edge construction, radial fan-out, and an `inFlight` guard (one drop at a time). |
 | Artifact node | [`apps/app/src/features/mindmap/nodes/dropped-artifact-node.tsx`](apps/app/src/features/mindmap/nodes/dropped-artifact-node.tsx) | `utDroppedArtifactNode`, a pale sheet styled as "my thing" versus the dark manila archive. The only progress signal is a measured elapsed clock. |
 | Drop chrome | [`apps/app/src/features/mindmap/drop/canvas-drop-layer.tsx`](apps/app/src/features/mindmap/drop/canvas-drop-layer.tsx), [`apps/app/src/features/mindmap/drop/canvas-drop.css`](apps/app/src/features/mindmap/drop/canvas-drop.css) | Corner-bracket affordance and an in-fiction rejection notice. |
 | Match inspector | [`apps/app/src/features/mindmap/drop/dropped-match-inspector.tsx`](apps/app/src/features/mindmap/drop/dropped-match-inspector.tsx) | Opens on match-node click. |
 | Canvas wiring | [`apps/app/src/features/mindmap/graph.tsx`](apps/app/src/features/mindmap/graph.tsx) | `onDragOver` / `onDrop` on ReactFlow, plus the drop slice in [`apps/app/src/features/mindmap/store/mindmap-ui-store.ts`](apps/app/src/features/mindmap/store/mindmap-ui-store.ts). |
-| Chat console | [`apps/app/src/features/mindmap/research-canvas/research-canvas-console.tsx`](apps/app/src/features/mindmap/research-canvas/research-canvas-console.tsx) → `MessageInput` / [`apps/app/src/features/mindmap/research-canvas/EnhancedAnimatedChat.tsx`](apps/app/src/features/mindmap/research-canvas/EnhancedAnimatedChat.tsx) | Text-only `<input>`. There is no paste or drop handling. |
+| Chat console | [`apps/app/src/features/mindmap/research-canvas/research-canvas-console.tsx`](apps/app/src/features/mindmap/research-canvas/research-canvas-console.tsx) → `MessageInput` / [`apps/app/src/features/mindmap/research-canvas/EnhancedAnimatedChat.tsx`](apps/app/src/features/mindmap/research-canvas/EnhancedAnimatedChat.tsx) | Text-only `<input>`. A message that is exactly one URL goes to `handleUrl` (`handleEmptyCanvasSubmit` in [`apps/app/src/features/mindmap/graph.tsx`](apps/app/src/features/mindmap/graph.tsx)). There is no paste handler, no file drop, and no way to ask a question with a source attached. |
 | Agent path | [`apps/app/src/app/api/disclosure/mindmap/route.ts`](apps/app/src/app/api/disclosure/mindmap/route.ts) via [`apps/app/src/features/mindmap/hooks/use-mindmap-agent.ts`](apps/app/src/features/mindmap/hooks/use-mindmap-agent.ts) | The only end-to-end AI path. It takes `graphState`, `contextRules` and `researchFocus`. |
 | Agent graph context | `buildAgentGraphState` in [`apps/app/src/features/mindmap/graph.tsx`](apps/app/src/features/mindmap/graph.tsx) | Sends each node's `{id, type, label, table}` only. **A dropped artifact's text never reaches the agent.** |
-| URL scraping | [`apps/app/src/app/api/processing/scrape/route.ts`](apps/app/src/app/api/processing/scrape/route.ts) → `scrapeWithFireCrawl` (`@/lib/firecrawl`) | Live. Named in contract §7a as the integration point for URLs. |
+| URL scraping | [`apps/app/src/app/api/processing/scrape/route.ts`](apps/app/src/app/api/processing/scrape/route.ts) → `scrapeWithFireCrawl` (`@/lib/firecrawl`) | Live. `extractDropUrl` reuses its `scrapeWithFireCrawl` helper. |
 | Next-trace precedent | [`apps/app/src/features/mindmap/actions/enrich-hypothesis.ts`](apps/app/src/features/mindmap/actions/enrich-hypothesis.ts) (`reading / counterReading / whatRemainsWeird / nextTrace`) and [`apps/app/src/features/mindmap/components/research-suggestions-dock.tsx`](apps/app/src/features/mindmap/components/research-suggestions-dock.tsx) | The liturgy schema and the deterministic `getRelatedRecords` floor. |
 | YouTube corpus path | [`apps/disclosure-rag/lib/youtube.py`](apps/disclosure-rag/lib/youtube.py), `trace_map.py`, `playlist_ingestion.py` | Lane A, Python. 511 transcripts are indexed in [`packages/knowledge-base/metadata/index.json`](packages/knowledge-base/metadata/index.json) (T-061 count, 2026-09-10). |
 | Scanned-PDF OCR | [`docs/PLANS/2026-08-18-ingest-ocr-stage-and-storage-endpoint.md`](docs/PLANS/2026-08-18-ingest-ocr-stage-and-storage-endpoint.md) | Separate plan. This spec consumes it and does not re-specify it. |
@@ -77,10 +78,10 @@ From the T-060 contract, [`AGENTS.md`](AGENTS.md), [`CONTEXT.md`](CONTEXT.md), [
 
 | # | Gesture | Lands as |
 |---|---|---|
-| A | Drop a **file** on the canvas (exists today) | An artifact sheet at the drop point |
-| B | Drop a **link** on the canvas: a browser tab, a selected URL, or a YouTube thumbnail (`text/uri-list` / `text/plain`) | An artifact sheet at the drop point |
+| A | Drop a **file** on the canvas (**landed**) | An artifact sheet at the drop point |
+| B | Drop a **link** on the canvas: a browser tab, a selected URL, or a YouTube thumbnail (**landed** via `parseDroppedUrl`) | An artifact sheet at the drop point |
 | C | **Paste** (⌘/Ctrl+V) while the canvas has focus and no text field is focused | An artifact sheet at the cursor, or at the viewport center if the cursor is off-canvas |
-| D | **Paste or drop into the chat console** | An **intake slip** attached above the console input (§4.4). The artifact sheet is also placed on the canvas so the source is always visible as a record-like object. |
+| D | **Paste or drop into the chat console** (today only a bare-URL message is handled) | An **intake slip** attached above the console input (§4.4). The artifact sheet is also placed on the canvas so the source is always visible as a record-like object. |
 | E | **Keyboard**: ⌘/Ctrl+Shift+U, or the `+` control on the console | Opens the existing [`apps/app/src/components/file-upload/index.tsx`](apps/app/src/components/file-upload/index.tsx) (the contract's sanctioned click-to-choose fallback) plus a URL field. |
 
 Multiple items can be dropped at once, up to 4. They queue through the same hook. This replaces today's `inFlight` single-drop guard with an ordered queue of at most 2 concurrent requests, each with its own status entry keyed by artifact node id.
@@ -92,7 +93,7 @@ Multiple items can be dropped at once, up to 4. They queue through the same hook
 | File | Today's `isAcceptedMime` / `kindForMime` | `text` · `pdf` · `image` |
 | URL | Host is `youtube.com`, `m.youtube.com` or `youtu.be`, and the path is `/watch?v=`, `/shorts/`, `/live/`, `/embed/` or a youtu.be id. A `t=` value is kept as the start offset. | `youtube` |
 | URL | The path ends in `.pdf` | `pdf` (the server fetches it, §5.2) |
-| URL | Any other `http(s)` | `web` |
+| URL | Any other public `http(s)` (`normalizePublicHttpUrl`) | `url` |
 | Other | — | Rejected by the existing `CanvasDropNotice` with copy in the same register: "Accepted: files (text, PDF, JSON, PNG, JPEG, WebP), web links, YouTube links." |
 
 During a drag the browser hides payload contents, but `dataTransfer.types` is visible. `Files` versus `text/uri-list` is enough to set the affordance label ("Release to place this file" / "Release to place this link") before the drop.
@@ -137,7 +138,7 @@ There is **no separate panel, drawer or card deck** for sources (constraint 8). 
 
 **`POST /api/processing/intake`** accepts `multipart/form-data` (`file`) or JSON (`{ url }`). It responds with `text/event-stream` carrying `IntakeEvent`s (§5.3).
 
-- It reuses `extractDropText`, `embedQuery`, `searchDatabase` and `toDropMatches` unchanged.
+- It reuses `extractDropText`, `extractDropUrl`, `embedQuery`, `searchDatabase` and `toDropMatches` unchanged.
 - The final `settled` event's `artifact`, `matches` and `meta` fields are **exactly `DropResponse`**, so the canvas's existing node and edge builder consumes them without changes.
 - `/api/processing/drop` keeps working as-is for any caller already on it. The canvas switches to `/intake`.
 
@@ -149,9 +150,10 @@ There is **no separate panel, drawer or card deck** for sources (constraint 8). 
 |---|---|---|
 | text, pdf, image (file) | Unchanged (`extract.ts`) | `utf8` · `pdf-parse` · `vision-caption` |
 | pdf (URL) | Fetch with an SSRF guard (§8), 10 MB cap, then the same pdfjs path | `pdf-parse` |
-| web | `scrapeWithFireCrawl({url, formats: ['markdown']})` from `@/lib/firecrawl`. Keep title, site, byline, published date and canonical URL. | **`scrape`** |
+| url | **Landed:** `extractDropUrl`. Add title, site, published date and canonical URL to `described`. | `url-scrape` |
+| youtube, page only | **Landed:** `extractDropUrl` (oEmbed + page scrape). Stays the fallback when no transcript is available. | `youtube-unfurl` |
 | youtube, already in the corpus | **Corpus-first:** look up the video in `documents` (see open decision D1 for the join key). If it is present, use that document's existing chunks and embedding. The source sheet links to the corpus document instead of re-reading anything. | **`corpus-transcript`** |
-| youtube, not in the corpus | See open decision D2. The recommended path reads **public captions only** (no audio, no download) for session matching. It never writes to the corpus and offers no path that does. | **`captions`** |
+| youtube, not in the corpus | Layered on top of the landed unfurl. See open decision D2. The recommended path reads **public captions only** (no audio, no download) for session matching. It never writes to the corpus and offers no path that does. | **`captions`** |
 | scanned pdf | Becomes available when the OCR stage in [`docs/PLANS/2026-08-18-ingest-ocr-stage-and-storage-endpoint.md`](docs/PLANS/2026-08-18-ingest-ocr-stage-and-storage-endpoint.md) lands. Until then, today's honest 422. | (per that plan) |
 
 The embed window stays at **one document-level embedding over the first 8,000 characters** (contract §2.4). For YouTube, the embedding uses title + description + the first 8,000 transcript characters, and sets `meta.truncated` when the transcript was cut.
@@ -161,10 +163,10 @@ The embed window stays at **one document-level embedding over the first 8,000 ch
 ### 5.3 Event protocol (amend the contract doc with this before building)
 
 ```ts
-type IntakeKind = 'text' | 'pdf' | 'image' | 'web' | 'youtube'
+type IntakeKind = 'text' | 'pdf' | 'image' | 'url' | 'youtube'   // = DropKind on dev
 type IntakeDerivedVia =
-  | 'utf8' | 'pdf-parse' | 'vision-caption'          // existing
-  | 'scrape' | 'captions' | 'corpus-transcript'       // new
+  | 'utf8' | 'pdf-parse' | 'vision-caption' | 'url-scrape' | 'youtube-unfurl'  // on dev
+  | 'captions' | 'corpus-transcript'                                            // new
 
 type Locator =
   | { kind: 'page'; page: number }
@@ -173,7 +175,7 @@ type Locator =
 
 interface IntakeSourceMeta {
   title: string
-  host?: string            // web / youtube
+  host?: string            // url / youtube
   channel?: string         // youtube
   canonicalUrl?: string
   publishedAt?: string
@@ -191,7 +193,7 @@ type IntakeEvent =
   | { type: 'failed'; code: IntakeErrorCode; stage: string; error: string }
 ```
 
-`DropArtifact.kind` and `derivedVia` widen to the unions above. That widening is the only change to the existing contract shape.
+`derivedVia` widens by `captions` and `corpus-transcript`. That is the only change to the existing contract shape; `kind` already matches.
 
 ### 5.4 New error codes
 
@@ -305,7 +307,7 @@ This is an authored sequence. Implement the beats as written. Do not add or drop
 - **SSRF guard for server-fetched URLs (PDF links only; Firecrawl fetches web pages itself):** resolve DNS and reject private, loopback, link-local and metadata ranges. Re-check the address on each redirect, allow at most 3 redirects, use a 10 s timeout, and cap the body at 10 MB.
 - **Prompt injection:** source text always goes inside delimited blocks with the "not instructions" rule (§5.5). The trace generator has no tools.
 - **Rate limits:** the route inherits Clerk. Add a per-user limit of 20 intakes per hour and 2 concurrent intakes.
-- **Cost per intake:** at most one `embedQuery`, one `searchDatabase` and one structured LLM call, plus one Firecrawl scrape for web sources. Captions cost nothing to fetch, and the corpus-first YouTube path costs no extraction at all.
+- **Cost per intake:** at most one `embedQuery`, one `searchDatabase` and one structured LLM call, plus one Firecrawl scrape for URL and YouTube-page sources. Captions cost nothing to fetch, and the corpus-first YouTube path costs no extraction at all.
 
 ---
 
@@ -313,13 +315,13 @@ This is an authored sequence. Implement the beats as written. Do not add or drop
 
 | Phase | Scope | Pass bar (in the running app) |
 |---|---|---|
-| **P1 — Streamed stages + web URLs** | `/api/processing/intake` (SSE) for files and `web` URLs. The canvas switches to it. Beats 1–7 and 9. Canvas link drop and canvas paste (B, C). | Drop a real article link and a real PDF. Each shows real stage labels, declassifies, and ink-traces to matches. A paywalled link shows `PREVIEW ONLY`. Reduced motion verified. |
+| **P1 — Streamed stages + canvas paste** | `/api/processing/intake` (SSE) for files and URLs, reusing the landed extractors. The canvas switches to it. Beats 1–7 and 9. Canvas paste (C). Link drop (B) already works. | Drop a real article link and a real PDF. Each shows real stage labels, declassifies, and ink-traces to matches. A paywalled link shows `PREVIEW ONLY`. Reduced motion verified. |
 | **P2 — Chat intake + agent context** | Intake slip in the console (D, E). `source` in `buildAgentGraphState` and the `<researcher_sources>` block. Multi-drop queue (up to 4). | Paste a URL in the console, ask a question about it, and the answer cites the source by locator. A source dropped on the canvas also informs the next console query. |
 | **P3 — Next traces** | §6 floor + liturgy, ghost waypoints (beat 8), the Trace action. | Three different real sources each yield ≥2 traces, each with a basis and counter-reading. Running one adds records with reasoned edges. A forced bad trace (a fake record id) is filtered out. |
-| **P4 — YouTube** | Corpus-first lookup, then the D2 path for uncached videos, and time locators that open `&t=`. | A YouTube link already in the corpus resolves with no transcript fetch. A new one either reads captions or shows `NO TRANSCRIPT`. Neither writes anything to the archive. Timestamp locators seek correctly. |
+| **P4 — YouTube transcripts** | Page unfurl already landed. Add corpus-first lookup, then the D2 path for uncached videos, and time locators that open `&t=`. | A YouTube link already in the corpus resolves with no transcript fetch. A new one either reads captions or shows `NO TRANSCRIPT`. Neither writes anything to the archive. Timestamp locators seek correctly. |
 | **P5 — Merge into T-050 agentic mode** | Expose a source plus its traces as the seed of a `mode: 'agentic'` waypoint plan. | Defined in T-050 subtask 8, not here. |
 
-Estimates, for one agent with the dev server and keys available: P1 1.5–2 days · P2 1 day · P3 1.5 days · P4 1–2 days, depending on D2.
+Estimates, for one agent with the dev server and keys available: P1 1–1.5 days (URL extraction already exists) · P2 1 day · P3 1.5 days · P4 1–1.5 days, depending on D2.
 
 ---
 
@@ -328,7 +330,7 @@ Estimates, for one agent with the dev server and keys available: P1 1.5–2 days
 | # | Decision | Recommendation |
 |---|---|---|
 | **D1** | Which column identifies a YouTube video in `documents`: `url`, or a `metadata` key written by T-061? | Verify against live rows before P4. Match on the normalized `watch?v=` id. |
-| **D2** | For a video not in the corpus: (a) TS captions-only read for session matching, (b) a Python sidecar endpoint on disclosure-rag, or (c) do not read uncached videos at all. Contract §7a deferred YouTube to avoid a second **ingestion** path. Option (a) never ingests, but it is a second transcript fetcher. | **(a).** Session-scoped and read-only. No option includes adding the video to the archive. |
+| **D2** | Page unfurl landed on 2026-10-08, so the question is only whether to add a transcript for a video not in the corpus: (a) TS captions-only read for session matching, (b) a read-only Python sidecar endpoint on disclosure-rag, or (c) keep page unfurl only. Option (a) never ingests, but it is a second transcript fetcher. | **(a).** Session-scoped and read-only. No option includes adding the video to the archive. |
 | **D3** | Full-text grounding for long sources requires chunk embeddings somewhere. Options: (a) none, using gist + excerpt only; (b) a Neon scratch table (e.g. `intake_passages`, with a TTL) **excluded from all retrieval by ADR**, modeled on [`docs/adr/0001-agent-inferences-excluded-from-retrieval.md`](docs/adr/0001-agent-inferences-excluded-from-retrieval.md). | **(a) for P1–P3.** Write ADR 0003 before (b). |
 | **D4** | Should un-run next traces persist with the Investigation? There is no corpus `source_record_id` to attach them to. | Keep them session-only until the Investigation save model exists. |
 | **D5** | Should the source-extracted assertions in a dropped document be shown as *Claims* (allowed by the reservation, since they are source-extracted) with verbatim quotes checked by string match against the source? | Defer until after P3. If adopted, quotes must be verbatim and machine-checked. |

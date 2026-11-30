@@ -2,7 +2,7 @@
 status: live
 role: eng
 spine: do
-updated: 2026-10-06
+updated: 2026-11-30
 ---
 
 # Drop-to-Canvas — API contract (T-060)
@@ -53,8 +53,10 @@ The dropped artifact's vectors are **session-scoped and in-memory**. The raw
 file goes to `@vercel/blob` (already a dependency, `apps/app/package.json:141`).
 The fan-out **queries** the corpus; it does not join it.
 
-Persisting a dropped artifact into the corpus is a separate, gated,
-human-confirmed action. It is **not** part of T-060.
+**Never persisted (ruling, Liam, 2026-11-22):** nothing a researcher drops,
+pastes or links is ever added to the canonical archive — not automatically, not
+by a confirm button, not by a hand-off to Lane A. Canvas sources are session
+material only. This is permanent, not a deferral.
 
 ### 2.2 Images must become text before embedding
 
